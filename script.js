@@ -1710,7 +1710,7 @@ async function startCamera() {
   setStatus('Loading model…', false);
 
   const hands = new Hands({
-    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`
   });
   hands.setOptions({
     maxNumHands:1, modelComplexity:0,
