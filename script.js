@@ -1236,7 +1236,7 @@ class CrystalSpark {
     }
     this.vx += wx * 0.008; this.vx *= 0.994;
     this.x  += this.vx + wx * 0.1; this.y += this.vy;
-    const H = cv.height;
+    const W = cv.width, H = cv.height;
     if (bloom > 0.18 && this.y < -80) {
       this.y = H * 0.35 + Math.random() * H * 0.3; this.x = W * 0.25 + Math.random() * W * 0.5;
       const ang = -Math.PI/2 + (Math.random()-0.5)*Math.PI*1.4, sp = 0.6 + this.depth*2;
