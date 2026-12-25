@@ -338,7 +338,8 @@ function create(canvas, opt = {}) {
     M.snow = gm(build(.05, 1, .95, 1), F);
   }
   M.quad = mesh([{ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), attrs: [[0, 2, 0]], stride: 2 }], new Uint16Array([0, 1, 2, 1, 3, 2]));
-  const MAXP = opt.mobile ? 110 : 190, SP = new Float32Array(MAXP * 12);
+  const MAXP = opt.dust ?? (opt.mobile ? 110 : 190),   // 떠다니는 입자 수
+    SP = new Float32Array(MAXP * 12);
   M.spr = mesh([{ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), attrs: [[0, 2, 0]], stride: 2 }, { data: SP, attrs: [[1, 4, 0], [2, 4, 4], [3, 4, 8]], stride: 12, inst: 1, dyn: 1 }], new Uint16Array([0, 1, 2, 1, 3, 2]));
   const empty = gl.createVertexArray();
 
@@ -458,11 +459,12 @@ function create(canvas, opt = {}) {
       follow += ((s.follow ?? 1) - follow) * Math.min(1, dt * 4); room += ((s.room ?? 0) - room) * Math.min(1, dt * 2.6);
       const calm = opt.calm ? .25 : 1, k = mix(.86, 1, show) * (1 - .15 * room), sx = Math.sin(t * .31) * .07 * calm, sy = Math.sin(t * .23 + 1) * .05 * calm;
       const X = sway[0] * view.hw * .24 * follow, Y = -sway[1] * view.hh * .18 * follow + .30 * room * Math.max(1, view.hh / 2.2);
-      if (o.kind === 'jelly') pose(.20 + sway[1] * .30 + sy, sway[0] * .5 + t * .10 * calm, Math.sin(t * .4) * .06 - sway[0] * .18, k * .98, X * 1.2, .52 + Math.sin(t * 1.5 - .6) * .05 + Y);
-      else if (o.kind === 'dandel') pose(.25 + sway[1] * .5, sway[0] * .8 + t * .09 * calm, .1, k, X, .10 + Y);
-      else if (o.kind === 'orbit') pose(-.42 + sway[1] * .5 + sy, sway[0] * .7 + sx, t * .02, k * .96, X, .08 + Y);
-      else if (o.kind === 'snow') pose(-.30 + sway[1] * .55 + sy, .16 + sway[0] * .75 + sx * 1.6, t * .045 * calm, k * .98, X, .10 + Y);
-      else { const f = smooth(.05, .72, open[0]); pose(mix(-1.22, -.42, f) + sway[1] * .55 + sy, .10 + sway[0] * .75 + sx, t * .035 * calm, k * mix(1.75, cur === 4 ? .97 : .90, f), X, mix(-.92, .06, f) + Y); }
+      const tx = sway[0] / Math.max(1, follow * .6), ty = sway[1] / Math.max(1, follow * .6);     // 멀리 따라갈 때는 덜 돌아갑니다
+      if (o.kind === 'jelly') pose(.20 + ty * .30 + sy, tx * .5 + t * .10 * calm, Math.sin(t * .4) * .06 - tx * .18, k * .98, X * 1.2, .52 + Math.sin(t * 1.5 - .6) * .05 + Y);
+      else if (o.kind === 'dandel') pose(.25 + ty * .5, tx * .8 + t * .09 * calm, .1, k, X, .10 + Y);
+      else if (o.kind === 'orbit') pose(-.42 + ty * .5 + sy, tx * .7 + sx, t * .02, k * .96, X, .08 + Y);
+      else if (o.kind === 'snow') pose(-.30 + ty * .55 + sy, .16 + tx * .75 + sx * 1.6, t * .045 * calm, k * .98, X, .10 + Y);
+      else { const f = smooth(.05, .72, open[0]); pose(mix(-1.22, -.42, f) + ty * .55 + sy, .10 + tx * .75 + sx, t * .035 * calm, k * mix(1.75, cur === 4 ? .97 : .90, f), X, mix(-.92, .06, f) + Y); }
       stepParts(dt * (s.time ?? 1), s.bloom * show, s.wither); draw(s.bloom);
       /* 기기가 버거워하면 해상도를 낮추고, 여유가 있으면 되돌립니다 */
       if (!opt.fixed) { if (s.dt > .030) { slow += 1; fast = 0; } else { slow = Math.max(0, slow - .5); fast += s.dt < .019 ? 1 : 0; } if (slow > 45 && q > .5) { q = Math.max(.5, q * .82); slow = 0; dirty = true; } else if (fast > 240 && q < 1 && !opt.mobile) { q = Math.min(1, q * 1.2); fast = 0; dirty = true; } }
