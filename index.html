@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>BLOOM — Hand Interaction</title>
+  <title>Hands Bloom</title>
+  <meta name="theme-color" content="#060607">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,7 +17,10 @@
   </div>
 </div>
 
-<!-- ── MAIN CANVAS (flower + petals) ─────────────── -->
+<!-- ── 3D CANVAS (WebGL2, bloom3d.js) ─────────────── -->
+<canvas id="gl"></canvas>
+
+<!-- ── 2D CANVAS (WebGL2를 쓸 수 없을 때) ─────────── -->
 <canvas id="canvas"></canvas>
 
 <!-- ── HAND SKELETON OVERLAY ─────────────────────── -->
@@ -40,11 +44,13 @@
   <div class="vid-overlay">
     <p class="vid-eyebrow">BLOOM · 2026</p>
 
+    <!-- 넓은 화면에서는 꽃을 사이에 두고 양옆에, 휴대폰에서는 꽃 아래에 놓입니다 -->
+    <h1 class="vid-title">
+      <span class="vt-thin">HANDS</span>
+      <span class="vt-bold">BLOOM</span>
+    </h1>
+
     <div class="vid-mid">
-      <h1 class="vid-title">
-        <span class="vt-thin">HANDS</span>
-        <span class="vt-bold">BLOOM</span>
-      </h1>
       <p class="vid-ko">손의 움직임이 꽃의 생명을 결정합니다</p>
       <p class="vid-en">Open your hand · Watch the flower bloom</p>
       <div class="vid-status">
@@ -121,11 +127,11 @@
   <!-- guide overlay (fades out after interaction) -->
   <div id="guide-overlay" class="guide-overlay">
     <p class="guide-ko">손을 펼치면 꽃이 피고<br>손을 쥐면 꽃이 집니다.</p>
-    <p class="guide-en">Open your hand to bloom · Close to wither</p>
+    <p class="guide-en" id="guide-en">Open your hand to bloom · Close to wither</p>
     <div class="guide-modes">
-      <span id="mode-cam" class="mode-btn active-mode">☽ Camera</span>
+      <span id="mode-cam" class="mode-btn active-mode">Camera</span>
       <span class="mode-sep">·</span>
-      <span id="mode-mouse" class="mode-btn">⊙ Mouse</span>
+      <span id="mode-mouse" class="mode-btn">Mouse</span>
     </div>
   </div>
 
@@ -141,13 +147,11 @@
   <!-- end button (top-left) -->
   <button id="btn-end" class="btn-end">× End</button>
 
-  <!-- color cycle button -->
-  <button id="btn-color" class="btn-color">Color ◐</button>
-
-  <!-- guide buttons -->
+  <!-- guide · color buttons -->
   <div class="btn-guide-row">
     <button id="btn-cam-guide" class="btn-guide">Camera Guide</button>
     <button id="btn-mouse-guide" class="btn-guide">Mouse Guide</button>
+    <button id="btn-color" class="btn-guide btn-color">Color</button>
   </div>
 
   <!-- real-time gesture indicator -->
@@ -178,7 +182,6 @@
 ════════════════════════════════════════════════ -->
 <div id="st-guide" class="stage">
   <div class="guide-card">
-    <p class="gc-num">01</p>
     <h2 class="gc-title">카메라 권한이<br>필요합니다.</h2>
     <p class="gc-body">웹캠을 통해 손의 움직임을 감지합니다.<br>권한을 허용하면 바로 시작됩니다.</p>
     <div class="gc-actions">
@@ -217,8 +220,8 @@
 
     <!-- ── Tab switcher ── -->
     <div class="gg-tabs">
-      <button class="gg-tab gg-tab-active" data-panel="cam">☽ Camera Gestures</button>
-      <button class="gg-tab" data-panel="mouse">⊙ Mouse · Touch</button>
+      <button class="gg-tab gg-tab-active" data-panel="cam">Camera Gestures</button>
+      <button class="gg-tab" data-panel="mouse">Mouse · Touch</button>
     </div>
 
     <!-- ── Camera panel ── -->
@@ -226,42 +229,42 @@
       <div class="gg-grid">
 
         <div class="gg-card">
-          <div class="gg-sym">✋</div>
+          <div class="gg-sym" data-icon="open"></div>
           <p class="gg-cname">Open Hand</p>
           <p class="gg-cdesc">손 펼침 정도에 비례해<br>꽃의 개화 정도가 결정됩니다</p>
           <span class="gg-ctag pink">BLOOM</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym">✊</div>
+          <div class="gg-sym" data-icon="fist"></div>
           <p class="gg-cname">Closed Fist</p>
           <p class="gg-cdesc">손을 쥘수록 꽃이<br>점점 시들어 집니다</p>
           <span class="gg-ctag dim">WITHER</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym">✌</div>
+          <div class="gg-sym" data-icon="peace"></div>
           <p class="gg-cname">Peace Sign</p>
           <p class="gg-cdesc">브이를 만들면 꽃잎이<br>화면 가득 쏟아집니다</p>
           <span class="gg-ctag rose">PETAL STORM</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym">☝</div>
+          <div class="gg-sym" data-icon="point"></div>
           <p class="gg-cname">Pointing</p>
           <p class="gg-cdesc">검지로 가리키면 꽃이<br>손끝을 따라 이동합니다</p>
           <span class="gg-ctag gold">SPOTLIGHT + MOVE</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym">🤘</div>
+          <div class="gg-sym" data-icon="rock"></div>
           <p class="gg-cname">Rock Sign</p>
           <p class="gg-cdesc">록 사인을 0.6초 유지하면<br>꽃의 색상 테마가 바뀝니다</p>
           <span class="gg-ctag purple">COLOR SHIFT</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym">🖐</div>
+          <div class="gg-sym" data-icon="move"></div>
           <p class="gg-cname">Hand Position</p>
           <p class="gg-cdesc">손의 위치에 따라 꽃의<br>중심이 자연스럽게 이동합니다</p>
           <span class="gg-ctag pink">PARALLAX</span>
@@ -276,35 +279,35 @@
       <div class="gg-grid gg-grid-mouse">
 
         <div class="gg-card">
-          <div class="gg-sym gg-sym-icon">◐</div>
+          <div class="gg-sym" data-icon="color"></div>
           <p class="gg-cname">Color Button</p>
           <p class="gg-cdesc">Color 버튼을 클릭하면<br>오브젝트의 색상 테마가 바뀝니다</p>
           <span class="gg-ctag purple">COLOR SHIFT</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym gg-sym-icon">▼</div>
+          <div class="gg-sym" data-icon="hold"></div>
           <p class="gg-cname">Click &amp; Hold</p>
           <p class="gg-cdesc">꾹 누르면 꽃이 지고<br>떼도 유지 · 클릭하면 다시 핍니다</p>
           <span class="gg-ctag dim">WITHER · HOLD</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym gg-sym-icon">◎</div>
+          <div class="gg-sym" data-icon="double"></div>
           <p class="gg-cname">Double Click</p>
           <p class="gg-cdesc">더블클릭하면 꽃잎이<br>화면 가득 쏟아집니다</p>
           <span class="gg-ctag rose">PETAL STORM</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym gg-sym-icon">⇅</div>
+          <div class="gg-sym" data-icon="wheel"></div>
           <p class="gg-cname">Scroll Wheel</p>
           <p class="gg-cdesc">스크롤로 꽃의<br>개화 정도를 직접 조절합니다</p>
           <span class="gg-ctag pink">BLOOM CONTROL</span>
         </div>
 
         <div class="gg-card">
-          <div class="gg-sym gg-sym-icon">⊞</div>
+          <div class="gg-sym" data-icon="type"></div>
           <p class="gg-cname">Flower Type</p>
           <p class="gg-cdesc">우측 하단 버튼으로<br>8가지 꽃을 선택합니다</p>
           <span class="gg-ctag rose">SELECT</span>
@@ -318,7 +321,8 @@
 </div>
 
 <!-- MediaPipe -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script async src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script src="bloom3d.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

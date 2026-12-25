@@ -48,7 +48,7 @@ const setCSS = () => {
 /* pointer:coarse = finger/touch primary input (not mouse). More reliable than
    maxTouchPoints which is > 0 on Windows even without a touchscreen display. */
 const isMobile  = window.matchMedia('(pointer: coarse)').matches;
-let FRAME_MS  = isMobile ? 34 : 16;  // 30fps mobile; raised to 34 when camera active on desktop
+let FRAME_MS  = isMobile ? 34 : 16;  // 2D 그림일 때만 쓰는 간격. 3D는 기기 주사율 그대로 그립니다
 let   _lastFrameT = 0;
 let   _lastFilterStr = '';
 
@@ -62,14 +62,33 @@ const lx  = lc.getContext('2d');
 const flowerVid = document.getElementById('flower-vid');
 let vidMouseX    = 0;
 let _lastVidBloom = -1;   // throttle video seek
-let _lastSeekT    = 0;    // time-gate: max ~10 seeks/s
 
 function resizeCanvases() {
-  cv.width  = lc.width  = window.innerWidth;
-  cv.height = lc.height = window.innerHeight;
+  const d = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width  = window.innerWidth;
+  cv.height = window.innerHeight;
+  lc.width  = Math.round(window.innerWidth  * d);
+  lc.height = Math.round(window.innerHeight * d);
+  lx.setTransform(d, 0, 0, d, 0, 0);
 }
 resizeCanvases();
 window.addEventListener('resize', resizeCanvases);
+
+/* ═══════════════════════════════════════════
+   3D
+   WebGL2가 되는 기기에서는 bloom3d.js가 #gl에 그리고,
+   안 되는 기기에서는 아래의 2D 그림이 #canvas에 그대로 나옵니다.
+═══════════════════════════════════════════ */
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let   B3 = window.Bloom3D ? window.Bloom3D.create(document.getElementById('gl'), { mobile: isMobile, calm: reduceMotion }) : null;
+const use3D = () => {
+  if (B3 && B3.lost) { B3 = null; document.body.classList.remove('has-3d'); }
+  return !!B3;
+};
+document.body.classList.toggle('has-3d', !!B3);
+
+/* 1초에 60번을 기준으로 잡은 비율을 실제 흐른 시간에 맞춥니다. 어떤 주사율에서도 속도가 같습니다 */
+const ease = (k, dt) => 1 - Math.pow(1 - k, dt * 60);
 
 /* ═══════════════════════════════════════════
    FLOWER RENDERER  (redesigned)
@@ -1494,6 +1513,7 @@ class OrbitalSpark {
 const PARTICLE_CLASSES = [Petal, Petal, CrystalSpark, Spore, Petal, Bubble, SnowDrift, OrbitalSpark];
 
 function spawnParticles(n, rising) {
+  if (use3D()) { B3.burst(rising ? Math.round(n * 1.3) : n, rising); return; }
   const Cls = PARTICLE_CLASSES[activeRendererIdx] || Petal;
   for (let i = 0; i < n && petals.length < MAX_P; i++) petals.push(new Cls(rising));
 }
@@ -1512,18 +1532,15 @@ const CONN = [
 const TIPS = new Set([4,8,12,16,20]);
 
 function drawSkeleton(lm) {
-  lx.clearRect(0, 0, lc.width, lc.height);
+  const W = window.innerWidth, H = window.innerHeight;
+  lx.clearRect(0, 0, W, H);
   if (!lm) return;
-
-  const W = lc.width, H = lc.height;
-  const cxW = W / 2, cyH = H / 2;
 
   /* spotlight beam when pointing */
   if (G.gesture === 'point' && G.indexTip) {
     const tx = (1 - G.indexTip.x) * W;
     const ty = G.indexTip.y * H;
-    const ex = cxW + G.parallaxX;
-    const ey = cyH + G.parallaxY;
+    const [ex, ey] = use3D() ? B3.center() : [W / 2 + G.parallaxX, H / 2 + G.parallaxY];
     lx.save();
     const gr = lx.createLinearGradient(tx, ty, ex, ey);
     gr.addColorStop(0, 'rgba(255,79,163,0.80)');
@@ -1558,7 +1575,9 @@ function drawCamSkeleton(lmArray) {
     _camSkelCtx = _camSkelEl.getContext('2d');
     const box = _camSkelEl.parentElement;
     _camSkelW = box.offsetWidth; _camSkelH = box.offsetHeight;
-    _camSkelEl.width = _camSkelW; _camSkelEl.height = _camSkelH;
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    _camSkelEl.width = _camSkelW * d; _camSkelEl.height = _camSkelH * d;
+    _camSkelCtx.setTransform(d, 0, 0, d, 0, 0);
   }
   const w = _camSkelW, h = _camSkelH;
   const cx = _camSkelCtx;
@@ -1614,13 +1633,13 @@ function drawCamSkeleton(lmArray) {
    GESTURE DETECTION
 ═══════════════════════════════════════════ */
 const GESTURE_LABELS = {
-  open:     'Open Hand — Bloom',
-  fist:     'Fist — Wither',
-  peace:    'Peace ✌ — Petal Storm',
-  point:    'Pointing — Spotlight',
-  rock:     'Rock 🤘 — Color Shift',
-  pinch:    'Pinch — Slow Time',
-  thumbsup: 'Thumbs Up — Full Bloom Hold',
+  open:     'Open Hand, Bloom',
+  fist:     'Fist, Wither',
+  peace:    'Peace, Petal Storm',
+  point:    'Pointing, Spotlight',
+  rock:     'Rock, Color Shift',
+  pinch:    'Pinch, Slow Time',
+  thumbsup: 'Thumbs Up, Full Bloom',
   neutral:  '',
 };
 const COLOR_ANGLES = [0, 200, 285, 48]; // pink, teal, purple, gold
@@ -1689,6 +1708,16 @@ function handleGestureChange(gesture) {
 /* ═══════════════════════════════════════════
    CAMERA TRACKING
 ═══════════════════════════════════════════ */
+/* 손 인식 라이브러리가 늦게 오면 기다리고, 끝내 못 받으면 마우스로 넘어갑니다 */
+const waitHands = (ms = 10000) => new Promise(done => {
+  const t0 = performance.now();
+  (function look() {
+    if (window.Hands) done(true);
+    else if (performance.now() - t0 > ms) done(false);
+    else setTimeout(look, 120);
+  })();
+});
+
 async function startCamera() {
   setStatus('Requesting camera…', false);
   let stream;
@@ -1709,6 +1738,12 @@ async function startCamera() {
   camBox.classList.remove('hidden');
   setStatus('Loading model…', false);
 
+  if (!await waitHands()) {
+    stream.getTracks().forEach(track => track.stop());
+    camBox.classList.add('hidden');
+    setStatus('Model unavailable', false);
+    return false;
+  }
   const hands = new Hands({
     locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`
   });
@@ -1777,7 +1812,7 @@ async function startCamera() {
   });
 
   S.tracking=true; S.mode='camera';
-  if (!isMobile) FRAME_MS = 34; /* cap render at 30fps to share CPU with MediaPipe */
+  if (!isMobile) FRAME_MS = 34; /* 2D 그림일 때는 손 인식과 CPU를 나눠 쓰도록 30fps로 낮춥니다 */
   updateModeUI('camera');
   setStatus('Hand tracking active', true);
 
@@ -1816,59 +1851,40 @@ function enableMouse() {
   if (mouseListenersAdded) return;
   mouseListenersAdded = true;
 
-  const skip = e => e.target.closest('button, a');
+  /* 마우스와 터치를 포인터 이벤트 하나로 받습니다. 버튼을 누른 것은 건드리지 않습니다 */
+  const playing = () => S.mode === 'mouse' && S.stage === 'interact';
+  const skip = e => e.target.closest && e.target.closest('button, a');
+  let lastTap = 0, tapX = 0, tapY = 0;
 
-  document.addEventListener('mousedown', e => {
-    if (skip(e) || S.mode !== 'mouse') return;
+  document.addEventListener('pointerdown', e => {
+    if (!playing() || skip(e) || !e.isPrimary || e.button > 0) return;
     S.mouseHeld = true;
-    S.mouseHeldAt = Date.now();
+    S.mouseHeldAt = performance.now();
     setTarget(0);
     showHoldIndicator(true);
   });
-  document.addEventListener('mouseup', () => {
-    if (S.mode !== 'mouse') return;
-    const wasHold = (Date.now() - (S.mouseHeldAt || 0)) > 350;
+  const release = bloom => {
+    if (!S.mouseHeld) return;
     S.mouseHeld = false;
-    S.mouseHeldAt = 0;
-    if (!wasHold) setTarget(1);   /* click → bloom; hold → stay withered */
     showHoldIndicator(false);
+    if (bloom) setTarget(1);
+  };
+  document.addEventListener('pointerup', e => {
+    if (!S.mouseHeld) return;
+    const now = performance.now(), tap = now - S.mouseHeldAt < 350;   /* 짧게 누르면 피고, 길게 누르면 진 채로 있습니다 */
+    release(tap);
+    if (tap) {
+      if (now - lastTap < 340 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) { spawnParticles(62, true); lastTap = 0; }
+      else { lastTap = now; tapX = e.clientX; tapY = e.clientY; }
+    }
   });
-  document.addEventListener('touchstart', e => {
-    if (skip(e) || S.mode !== 'mouse') return;
-    S.mouseHeld = true;
-    S.mouseHeldAt = Date.now();
-    setTarget(0);
-    showHoldIndicator(true);
-  }, { passive: false });
-  document.addEventListener('touchend', e => {
-    if (S.mode !== 'mouse') return;
-    e.preventDefault();               /* ghost mousedown/mouseup 방지 */
-    const wasHold = (Date.now() - (S.mouseHeldAt || 0)) > 350;
-    S.mouseHeld = false;
-    S.mouseHeldAt = 0;
-    if (!wasHold) setTarget(1);
-    showHoldIndicator(false);
-  }, { passive: false });
-
-  /* 알림/전화 등으로 터치 취소 시 wither 고착 방지 */
-  document.addEventListener('touchcancel', () => {
-    if (S.mode !== 'mouse') return;
-    S.mouseHeld = false;
-    S.mouseHeldAt = 0;
-    setTarget(1);
-    showHoldIndicator(false);
-  });
-
-  document.addEventListener('dblclick', e => {
-    if (skip(e) || S.mode !== 'mouse' || S.stage !== 'interact') return;
-    spawnParticles(62, true);
-    setTarget(1);
-  });
+  /* 알림이나 전화로 터치가 끊기면 진 채로 멈추지 않도록 다시 피웁니다 */
+  document.addEventListener('pointercancel', () => release(true));
 
   document.addEventListener('wheel', e => {
-    if (S.mode !== 'mouse' || S.stage !== 'interact') return;
+    if (!playing()) return;
     e.preventDefault();
-    const delta = -e.deltaY * 0.004;
+    const delta = -e.deltaY * (e.deltaMode === 1 ? 0.06 : 0.0018);
     setTarget(Math.max(0, Math.min(1, S.target + delta)));
   }, { passive: false });
 }
@@ -1881,10 +1897,11 @@ function showHoldIndicator(on) {
 function updateModeUI(mode) {
   document.getElementById('mode-cam').classList.toggle('active-mode', mode==='camera');
   document.getElementById('mode-mouse').classList.toggle('active-mode', mode==='mouse');
-  const guide = document.querySelector('.guide-ko');
+  const guide = document.querySelector('.guide-ko'), en = document.getElementById('guide-en');
+  if (en) en.textContent = mode === 'mouse' ? 'Click to bloom · Hold to wither' : 'Open your hand to bloom · Close to wither';
   if (guide) {
     if (mode === 'mouse') {
-      guide.innerHTML = '꾹 누르면 꽃이 지고 유지됩니다<br>다시 클릭하면 꽃이 핍니다.';
+      guide.innerHTML = '꾹 누르면 꽃이 지고 유지됩니다.<br>다시 클릭하면 꽃이 핍니다.';
     } else {
       guide.innerHTML = '손을 펼치면 꽃이 피고<br>손을 쥐면 꽃이 집니다.';
     }
@@ -1907,10 +1924,10 @@ function refreshStatus() {
   if (!S.tracking) return;
   const o = S.bloom;
   if (S.handOn) {
-    if (o > 0.65)       setStatus('Open — Blooming', true);
-    else if (o < 0.3)   setStatus('Closed — Withering', true);
+    if (o > 0.65)       setStatus('Open, Blooming', true);
+    else if (o < 0.3)   setStatus('Closed, Withering', true);
     else                setStatus('Hand detected', true);
-    setVideoStatus(o > 0.65 ? 'Blooming ✦' : o < 0.3 ? 'Withering' : 'Hand detected', true);
+    setVideoStatus(o > 0.65 ? 'Blooming' : o < 0.3 ? 'Withering' : 'Hand detected', true);
   } else {
     setStatus('No hand in view', false);
     setVideoStatus('손을 화면에 보여주세요', false);
@@ -1951,10 +1968,12 @@ const stages = {
 function goTo(name) {
   S.prevStage = S.stage;
   S.stage = name;
+  document.body.dataset.stage = name;
   Object.entries(stages).forEach(([k,el]) => el.classList.toggle('active', k===name));
   flowerVid.classList.toggle('visible', name === 'video');
 
   if (name === 'video') {
+    _videoT0 = performance.now();
     /* play at rate=0: keeps video buffer alive in browser memory
        without rate=0, mobile browsers release buffer after ~30s of pause */
     flowerVid.play().catch(() => {});
@@ -1969,12 +1988,14 @@ function goTo(name) {
   }
 }
 
+let _videoT0 = 0;   /* 첫 화면에 들어온 시각 */
 let guideTimer;
+const guideEl = document.getElementById('guide-overlay');
+const guideOn = () => !guideEl.classList.contains('hidden');
 function scheduleGuideHide() {
   clearTimeout(guideTimer);
   guideTimer = setTimeout(() => {
-    const go = document.getElementById('guide-overlay');
-    if (go) go.classList.add('hidden');
+    guideEl.classList.add('hidden');
   }, 7000);
 }
 
@@ -1989,7 +2010,6 @@ document.addEventListener('mousemove', e => {
   vidMouseX = e.clientX / window.innerWidth;
   if (!cReady) {
     cxC=rawX; cyC=rawY;
-    curEl.style.left=cxC+'px'; curEl.style.top=cyC+'px';
     curEl.classList.add('ready'); cReady=true;
   }
 });
@@ -2002,11 +2022,11 @@ document.addEventListener('touchmove', e => {
   if (e.touches.length > 0) vidMouseX = e.touches[0].clientX / window.innerWidth;
 }, { passive: true });
 
-function tickCursor() {
-  cxC += (rawX-cxC) * 0.50;
-  cyC += (rawY-cyC) * 0.50;
-  curEl.style.left = cxC+'px';
-  curEl.style.top  = cyC+'px';
+function tickCursor(dt) {
+  const k = ease(0.50, dt);
+  cxC += (rawX-cxC) * k;
+  cyC += (rawY-cyC) * k;
+  curEl.style.transform = `translate3d(${cxC.toFixed(2)}px,${cyC.toFixed(2)}px,0) translate(-50%,-50%)`;
 }
 
 document.querySelectorAll('button,a').forEach(el => {
@@ -2035,6 +2055,7 @@ function cycleRenderer(idx) {
   document.querySelectorAll('.obj-btn').forEach((b, i) =>
     b.classList.toggle('active', i === activeRendererIdx));
   petals = [];
+  if (use3D()) B3.set(activeRendererIdx);   /* 접혔다가 새 오브젝트로 피어납니다 */
 }
 
 /* ═══════════════════════════════════════════
@@ -2043,27 +2064,30 @@ function cycleRenderer(idx) {
 
 function loop(now) {
   requestAnimationFrame(loop);
-  /* mobile fps cap */
-  if (FRAME_MS > 0 && now - _lastFrameT < FRAME_MS) return;
+  const d3 = use3D();
+  if (!d3 && now - _lastFrameT < FRAME_MS) return;
+  const dt = Math.min(0.05, Math.max(0.001, (now - (_lastFrameT || now - 16)) / 1000));   /* 지난 화면부터 흐른 시간(초) */
   _lastFrameT = now;
   S.frame++;
 
   /* gesture: pinch → slow time, thumbsup → hold full bloom */
   if (G.gesture === 'pinch') {
-    G.timeScale = Math.max(0.10, G.timeScale - 0.055);
+    G.timeScale = Math.max(0.10, G.timeScale - 3.3 * dt);
   } else {
-    G.timeScale = Math.min(1.0, G.timeScale + 0.09);
+    G.timeScale = Math.min(1.0, G.timeScale + 5.4 * dt);
   }
   if (G.gesture === 'thumbsup') setTarget(1);
 
   /* color / parallax only needed in interact stage */
   if (S.stage === 'interact') {
-    let _tHue = COLOR_ANGLES[G.colorMode];
-    /* always lerp forward — prevents -237° backward sweep (e.g. purple→gold) */
-    while (_tHue < G.colorAngle - 90) _tHue += 360;
-    G.colorAngle += (_tHue - G.colorAngle) * 0.035;
-    const _newFilter = Math.abs(G.colorAngle) > 0.5 ? `hue-rotate(${G.colorAngle.toFixed(1)}deg)` : '';
-    if (_newFilter !== _lastFilterStr) { cv.style.filter = _newFilter; _lastFilterStr = _newFilter; }
+    if (!d3) {
+      let _tHue = COLOR_ANGLES[G.colorMode];
+      /* always lerp forward — prevents -237° backward sweep (e.g. purple→gold) */
+      while (_tHue < G.colorAngle - 90) _tHue += 360;
+      G.colorAngle += (_tHue - G.colorAngle) * ease(0.035, dt);
+      const _newFilter = Math.abs(G.colorAngle) > 0.5 ? `hue-rotate(${G.colorAngle.toFixed(1)}deg)` : '';
+      if (_newFilter !== _lastFilterStr) { cv.style.filter = _newFilter; _lastFilterStr = _newFilter; }
+    }
 
     if (S.handOn) {
       /* pointing: use fingertip for more precise flower tracking */
@@ -2072,27 +2096,27 @@ function loop(now) {
       if (src) {
         const tx = ((0.5 - src.x)) * cv.width  * factor;
         const ty = ((src.y - 0.5)) * cv.height * factor;
-        G.parallaxX += (tx - G.parallaxX) * 0.10;
-        G.parallaxY += (ty - G.parallaxY) * 0.10;
+        G.parallaxX += (tx - G.parallaxX) * ease(0.10, dt);
+        G.parallaxY += (ty - G.parallaxY) * ease(0.10, dt);
       }
     } else {
-      G.parallaxX *= 0.92;
-      G.parallaxY *= 0.92;
+      G.parallaxX *= 1 - ease(0.08, dt);
+      G.parallaxY *= 1 - ease(0.08, dt);
     }
   }
 
   /* directional lerp: faster wither than bloom, scaled by timeScale */
-  const speed  = (S.target < S.bloom ? 0.09 : 0.055) * G.timeScale;
-  S.bloom     += (S.target - S.bloom) * speed;
+  S.bloom += (S.target - S.bloom) * ease((S.target < S.bloom ? 0.09 : 0.055), dt * G.timeScale);
 
-  /* video stage: mouse scrub disabled — camera only */
+  /* 첫 화면: 카메라를 켜기 전에는 꽃이 천천히 스스로 피고 집니다 */
+  if (S.stage === 'video' && !S.tracking) setTarget(reduceMotion ? 0.9 : 0.5 - 0.5 * Math.cos((now - _videoT0) / 12000 * Math.PI * 2));
 
   /* hand timeout → ambient */
   if (S.tracking && S.handOn && Date.now()-S.lastHand > 2000) {
     S.handOn=false; setTarget(0.12); refreshStatus();
   }
 
-  const withering = S.bloom < S.prevBloom - 0.003;
+  const withering = S.bloom < S.prevBloom - 0.18 * dt;
 
   /* burst on open threshold */
   if (S.bloom > 0.72 && S.prevBloom <= 0.72 && petals.length < MAX_P-25) {
@@ -2109,13 +2133,11 @@ function loop(now) {
 
   /* scrub flower video — only when bloom changes enough (avoids per-frame seek) */
   if (S.stage === 'video' && flowerVid.readyState >= 1 && flowerVid.duration) {
-    /* seek only when bloom changed enough AND enough time passed (max ~10 seeks/s) */
-    const _seekThresh = isMobile ? 0.045 : 0.018;
-    if (Math.abs(S.bloom - _lastVidBloom) > _seekThresh && now - _lastSeekT > 100) {
+    /* 앞 장면을 다 찾은 뒤에만 다음 장면을 찾습니다. 영상이 두 장마다 온전한 장면을 담고 있어 바로 넘어갑니다 */
+    if (!flowerVid.seeking && Math.abs(S.bloom - _lastVidBloom) > 0.006) {
       const t = Math.min(S.bloom * flowerVid.duration, flowerVid.duration - 0.05);
       flowerVid.currentTime = Math.max(0, t);
       _lastVidBloom = S.bloom;
-      _lastSeekT = now;
     }
     updateVidBloomBar();
   }
@@ -2124,7 +2146,21 @@ function loop(now) {
      interact = transparent bg, end = 0.75 overlay (canvas shows through) */
   const onInteract   = S.stage === 'interact';
   const canvasVisible = onInteract || S.stage === 'end';
-  if (canvasVisible) {
+  if (d3) {
+    /* 화면에 보이지 않는 단계에서는 그리지 않습니다 */
+    if (canvasVisible) {
+      const hand = S.handOn && (G.gesture === 'point' && G.indexTip ? G.indexTip : G.palmPos);
+      const free = !S.handOn && S.mode === 'mouse' && cReady;      /* 마우스 위치에 따라 살짝 기웁니다 */
+      B3.render({
+        bloom: S.bloom, dt, time: G.timeScale, hue: COLOR_ANGLES[G.colorMode],
+        px: hand ? (0.5 - hand.x) * 2 : free ? (rawX / window.innerWidth  - 0.5) * 0.8 : 0,
+        py: hand ? (hand.y - 0.5) * 2 : free ? (rawY / window.innerHeight - 0.5) * 0.8 : 0,
+        follow: hand ? (G.gesture === 'point' ? 3.2 : 1.5) : free ? 0.35 : 1,
+        room: onInteract && guideOn() ? 1 : 0,
+        wither: onInteract && S.target < 0.1,
+      });
+    }
+  } else if (canvasVisible) {
     renderers[activeRendererIdx].render(S.bloom);
   } else if (S.stage !== 'video') {
     ctx.fillStyle = '#050506';
@@ -2132,7 +2168,7 @@ function loop(now) {
   }
 
   /* petal particles */
-  if (onInteract) {
+  if (onInteract && !d3) {
     const rate = Math.ceil(S.bloom * 3 + 0.4);
     if (S.frame % Math.max(1, 7-rate) === 0) {
       spawnParticles(rate, S.bloom > 0.18);
@@ -2141,9 +2177,6 @@ function loop(now) {
     if (withering && S.frame % 4 === 0 && petals.length < MAX_P) {
       spawnParticles(2, false);
     }
-  }
-
-  if (onInteract) {
     petals = petals.filter(p=>p.active);
     /* sort only every 8 frames — depth changes slowly */
     if (S.frame % 8 === 0) petals.sort((a,b)=>a.depth-b.depth);
@@ -2160,7 +2193,7 @@ function loop(now) {
   /* lm-canvas: always on for spotlight, otherwise follow skeleton toggle */
   lc.classList.toggle('on', G.gesture === 'point' && S.handOn);
 
-  tickCursor();
+  tickCursor(dt);
 }
 
 /* ═══════════════════════════════════════════
@@ -2304,6 +2337,53 @@ function bindButtons() {
 }
 
 /* ═══════════════════════════════════════════
+   GUIDE ICONS
+   카메라가 읽는 손 관절 21개를 그대로 점과 선으로 그립니다.
+═══════════════════════════════════════════ */
+const HAND = [[50,92],[38,82],[28,70],[20,59],[13,49],[38,54],[35,38],[33,28],[32,18],[49,51],[49,33],[49,22],[49,11],[59,54],[62,38],[64,28],[65,18],[68,61],[73,49],[76,41],[79,33]];
+/* 접은 손가락의 관절 위치. 숫자는 관절 번호 */
+const FOLD = {
+  thumb:  { 2:[30,71], 3:[37,65], 4:[46,64] },
+  index:  { 6:[37,43], 7:[40,51], 8:[42,59] },
+  middle: { 10:[49,40], 11:[50,49], 12:[51,58] },
+  ring:   { 14:[60,43], 15:[59,52], 16:[58,60] },
+  pinky:  { 18:[70,51], 19:[67,58], 20:[65,65] },
+};
+const SPREAD = { 6:[34,38], 7:[30,28], 8:[26,18], 10:[52,33], 11:[55,22], 12:[58,12] };
+const HAND_ICONS = {
+  open:  [],
+  fist:  ['thumb', 'index', 'middle', 'ring', 'pinky'],
+  peace: ['thumb', 'ring', 'pinky'],
+  point: ['thumb', 'middle', 'ring', 'pinky'],
+  rock:  ['thumb', 'middle', 'ring'],
+  move:  [],
+};
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+function handIcon(name) {
+  const p = HAND.map(v => v.slice());
+  if (name === 'peace') Object.entries(SPREAD).forEach(([i, v]) => { p[i] = v; });
+  HAND_ICONS[name].forEach(f => Object.entries(FOLD[f]).forEach(([i, v]) => { p[i] = v; }));
+  const bones = '<path d="' + BONES.map(([a, b]) => `M${p[a]}L${p[b]}`).join('') + '"/>';
+  const dots  = p.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${TIPS.has(i) ? 2.6 : 1.5}"${TIPS.has(i) ? ' class="tip"' : ''}/>`).join('');
+  const ghost = name === 'move' ? `<g class="ghost" transform="translate(-15 5)">${bones}</g><g class="ghost" transform="translate(15 -5)">${bones}</g>` : '';
+  return ghost + bones + dots;
+}
+const MOUSE_ICONS = {
+  color:  '<circle cx="50" cy="50" r="27"/><path class="fill" d="M50 23a27 27 0 0 1 0 54z"/>',
+  hold:   '<circle cx="50" cy="50" r="27"/><circle class="tip" cx="50" cy="50" r="13"/>',
+  double: '<circle cx="50" cy="50" r="33"/><circle cx="50" cy="50" r="19"/><circle class="tip" cx="50" cy="50" r="4.5"/>',
+  wheel:  '<rect x="35" y="20" width="30" height="60" rx="15"/><path d="M50 32v14"/><path class="mark" d="M44 9l6-5 6 5M44 91l6 5 6-5"/>',
+  type:   Array.from({ length: 8 }, (_, i) => `<circle${i ? '' : ' class="tip"'} cx="${23 + (i % 4) * 18}" cy="${41 + Math.floor(i / 4) * 18}" r="5"/>`).join(''),
+};
+function drawGuideIcons() {
+  document.querySelectorAll('.gg-sym[data-icon]').forEach(el => {
+    const n = el.dataset.icon;
+    el.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true" class="${HAND_ICONS[n] ? 'hand' : 'mark'}">${HAND_ICONS[n] ? handIcon(n) : MOUSE_ICONS[n]}</svg>`;
+  });
+}
+
+/* ═══════════════════════════════════════════
    INIT
 ═══════════════════════════════════════════ */
 const ldEl   = document.getElementById('loading');
@@ -2321,6 +2401,8 @@ let _elGI, _elGL, _elBloomFill, _elVbFill;
 window.addEventListener('load', () => {
   setLoad(50, 'Building');
   bindButtons();
+  drawGuideIcons();
+  if (use3D()) B3.warm();
   _elGI       = document.getElementById('gest-indicator');
   _elGL       = document.getElementById('gest-label');
   _elBloomFill= document.getElementById('bloom-bar-fill');
@@ -2335,6 +2417,6 @@ window.addEventListener('load', () => {
       ldEl.style.visibility = 'hidden';
       setTimeout(() => ldEl.remove(), 1000);
     }
-    loop();
+    requestAnimationFrame(loop);
   }, 500);
 });
