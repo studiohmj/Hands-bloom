@@ -2266,7 +2266,7 @@ function bindButtons() {
       document.querySelectorAll('.gg-tab').forEach(t => t.classList.toggle('gg-tab-active', t.dataset.panel === 'cam'));
       document.querySelectorAll('.gg-panel').forEach(p => p.classList.toggle('gg-panel-off', p.id !== 'gg-panel-cam'));
       const sub = document.getElementById('gg-subtitle');
-      if (sub) sub.innerHTML = '손 모양에 따라 다른 인터렉션이 활성화됩니다<br>카메라 모드에서만 작동합니다';
+      if (sub) sub.innerHTML = '손 모양에 따라 다른 인터랙션이 활성화됩니다<br>카메라 모드에서만 작동합니다';
       goTo('gestures');
     });
     _btnCamGuide.addEventListener('mouseenter', () => document.body.classList.add('hovering'));
@@ -2305,7 +2305,7 @@ function bindButtons() {
 
   /* guide tab switcher */
   const GG_SUBTITLES = {
-    cam:   '손 모양에 따라 다른 인터렉션이 활성화됩니다<br>카메라 모드에서만 작동합니다',
+    cam:   '손 모양에 따라 다른 인터랙션이 활성화됩니다<br>카메라 모드에서만 작동합니다',
     mouse: '마우스 클릭과 위치로 꽃을 제어합니다<br>터치 기기에서도 동일하게 작동합니다',
   };
   document.querySelectorAll('.gg-tab').forEach(tab => {
