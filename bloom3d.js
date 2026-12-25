@@ -463,7 +463,7 @@ function create(canvas, opt = {}) {
       else { const f = smooth(.05, .72, open[0]); pose(mix(-1.22, -.42, f) + sway[1] * .55 + sy, .10 + sway[0] * .75 + sx, t * .035 * calm, k * mix(1.75, cur === 4 ? .97 : .90, f), X, mix(-.92, .06, f) + Y); }
       stepParts(dt * (s.time ?? 1), s.bloom * show, s.wither); draw(s.bloom);
       /* 기기가 버거워하면 해상도를 낮추고, 여유가 있으면 되돌립니다 */
-      if (!opt.fixed) { if (s.dt > .030) { slow += 1; fast = 0; } else { slow = Math.max(0, slow - .5); fast += s.dt < .019 ? 1 : 0; } if (slow > 45 && q > .5) { q = Math.max(.5, q * .82); slow = 0; dirty = true; } else if (fast > 900 && q < 1 && !opt.mobile) { q = Math.min(1, q * 1.12); fast = 0; dirty = true; } }
+      if (!opt.fixed) { if (s.dt > .030) { slow += 1; fast = 0; } else { slow = Math.max(0, slow - .5); fast += s.dt < .019 ? 1 : 0; } if (slow > 45 && q > .5) { q = Math.max(.5, q * .82); slow = 0; dirty = true; } else if (fast > 240 && q < 1 && !opt.mobile) { q = Math.min(1, q * 1.2); fast = 0; dirty = true; } }
     },
     info: () => ({ W, H, q, hdr, samples: Math.min(4, maxS || 0), parts: parts.length }),
   };

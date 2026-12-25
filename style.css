@@ -1009,6 +1009,12 @@ button:focus-visible { outline: 1px solid var(--pink); outline-offset: 5px; }
   #cursor { display: none; }
 }
 
+/* 창이 좁아지면 위쪽 버튼을 상태 글 아래, 오른쪽 끝선에 맞춥니다 */
+@media (max-width: 1160px) and (min-width: 769px) {
+  .btn-guide-row { top: 74px; left: auto; right: 52px; transform: none; }
+  .gest-indicator { top: 36px; }
+}
+
 /* 세로 화면: 제목을 꽃 아래로 내립니다 */
 @media (max-aspect-ratio: 1/1) {
   .vid-title {
