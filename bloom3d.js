@@ -70,6 +70,8 @@ function rosePetal(i, R) {
 /* ═══════════════════ GLSL ═══════════════════ */
 const HEAD = `#version 300 es
 precision highp float; precision highp int;
+float pw(float x,float e){return pow(max(x,0.),e);} float sq(float x){return x*x;}   // 음수의 거듭제곱은 그래픽카드에 따라 계산되지 않아 화면이 까매집니다
+vec4 safe(vec4 c){return vec4(c.r>=0.?min(c.r,40.):0.,c.g>=0.?min(c.g,40.):0.,c.b>=0.?min(c.b,40.):0.,c.a>=0.?min(c.a,1.):0.);}
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -92,11 +94,11 @@ out vec2 vUV; out vec3 vN,vP; out float vSeed,vR,vO; flat out int vL;
 vec3 petal(vec2 q,float o){
   float seed=iA.z, w1=sin(uT*.7+seed*40.)*.016*o;
   float a0=mix(iC.x,iC.y,o)+w1+uDroop*(.25+.35*h11(seed*91.))*o, cu=mix(iC.z,iC.w,smoothstep(.15,1.,o)), lip=iE.z*smoothstep(.35,1.,o);
-  float tip=1.-iD.w*pow(abs(q.x),2.6)*smoothstep(.35,1.,q.y)+iD.w*(.10*sin(q.x*5.+seed*30.)-.10*exp(-q.x*q.x*22.))*smoothstep(.7,1.,q.y);
+  float tip=1.-iD.w*pw(abs(q.x),2.6)*smoothstep(.35,1.,q.y)+iD.w*(.10*sin(q.x*5.+seed*30.)-.10*exp(-q.x*q.x*22.))*smoothstep(.7,1.,q.y);
   float L=mix(iF,iB.x,o)*tip, v=q.y; vec2 p=vec2(iA.w*(.4+.6*o),0.); float a=a0;
-  for(int i=0;i<10;i++){float s=(float(i)+.5)*v/10.;a=a0+cu*s*s+lip*pow(s,7.);p+=vec2(sin(a),cos(a))*v/10.*L;}
-  a=a0+cu*v*v+lip*pow(v,7.); vec2 n2=vec2(-cos(a),sin(a));
-  float pr=pow(max(sin(3.14159*pow(v*.985*iD.z+.004,iD.x)),0.),iD.y), W=iB.y*mix(.80,1.,o)*pr, x=q.x*W;
+  for(int i=0;i<10;i++){float s=(float(i)+.5)*v/10.;a=a0+cu*s*s+lip*pw(s,7.);p+=vec2(sin(a),cos(a))*v/10.*L;}
+  a=a0+cu*v*v+lip*pw(v,7.); vec2 n2=vec2(-cos(a),sin(a));
+  float pr=pw(max(sin(3.14159*pw(v*.985*iD.z+.004,iD.x)),0.),iD.y), W=iB.y*mix(.80,1.,o)*pr, x=q.x*W;
   float ruf=iB.w*(sin(q.x*6.5+seed*50.+v*3.)*.6+sin(q.x*11.-seed*33.)*.4)*smoothstep(.45,1.,v)*(.20+q.x*q.x)*mix(.06,1.,smoothstep(0.,.8,o));
   vec2 e=vec2(cos(iA.x),sin(iA.x)),t=vec2(-e.y,e.x); float tl=iE.y*q.x*(.25+.75*v)*mix(.28,1.,smoothstep(0.,.5,o)), shell=1.+.42*iE.w*(1.-smoothstep(0.,.6,o));
   vec2 f2=p+n2*(iB.z*W*q.x*q.x+ruf-tl*W), g2=p+n2*ruf; g2.x*=(1.+tl)*shell;       // 한쪽 가장자리는 이웃 위, 다른 쪽은 이웃 아래
@@ -118,19 +120,19 @@ uniform vec3 uKey,uRim,uAmb; uniform vec2 uTip; uniform float uKeyI,uIn[8],uShee
 void main(){
   vec3 N=normalize(vN),V=normalize(uEye-vP); bool back0=dot(N,V)>0.; if(!back0)N=-N; float f=abs(dot(N,V)); // back0: 꽃잎 바깥면이 보이는 경우
   float u=vUV.x,v=vUV.y, tex=fbm(vec2(u*5.+vSeed*17.,v*20.)), grain=fbm(vec2(u*26.+vSeed*9.,v*5.));
-  float vx=u*(1.+.45*v)+.012*sin(v*9.+vSeed*40.), vein=pow(1.-abs(sin(vx*31.4)),7.)*smoothstep(.02,.22,v)*(1.-smoothstep(.45,.95,v))*uVein;
+  float vx=u*(1.+.45*v)+.012*sin(v*9.+vSeed*40.), vein=pw(1.-abs(sin(vx*31.4)),7.)*smoothstep(.02,.22,v)*(1.-smoothstep(.45,.95,v))*uVein;
   float mid=exp(-u*u*420.)*smoothstep(.02,.2,v)*(1.-smoothstep(.4,.95,v))*uVein, ed=smoothstep(.80,1.,max(abs(u),v));
   vec3 c=mix(uC0,uC1,smoothstep(.02,.46,v)); c=mix(c,uC2,smoothstep(uTip.x,uTip.y,v+.14*u*u+.10*(tex-.5)));
   c=hueR(c,uHue)*(.90+.20*h11(vSeed*71.))*(.86+.16*tex+.12*grain)*(1.-.22*vein-.14*mid)*(1.+.14*ed);
   if(back0)c*=.84;                                                       // 꽃잎 바깥면은 조금 더 짙게
   float occ=back0?mix(.50,1.,smoothstep(0.,.40,v)):mix(uDeep,1.,smoothstep(uIn[vL]*.86,uIn[vL]*1.34+.02,vR))*mix(uDeep+.04,1.,smoothstep(0.,.55,v));
   float d=dot(N,uKey),w=clamp((d+.40)/1.40,0.,1.); w*=w;
-  float back=pow(clamp((.55-d)/1.55,0.,1.),1.5)*(1.-.45*vein);
-  vec3 H=normalize(uKey+V); float sp=pow(max(dot(N,H),0.),30.)*uSheen*(.6+.8*grain), fr=pow(1.-f,3.4);
+  float back=pw(clamp((.55-d)/1.55,0.,1.),1.5)*(1.-.45*vein);
+  vec3 H=normalize(uKey+V); float sp=pw(max(dot(N,H),0.),30.)*uSheen*(.6+.8*grain), fr=pw(1.-f,3.4);
   vec3 col=c*(w*1.75*uKeyI*mix(.55,1.,occ)+hueR(uAmb,uHue)*mix(.35,1.,occ))*occ;
   col+=c*c*uThin*back*mix(.35,1.,occ)+c*.16*fr*occ;                        // 빛이 얇은 꽃잎을 통과하는 느낌
   col+=(hueR(uRim,uHue)*fr*.70+vec3(1.,.96,.98)*sp)*mix(.15,1.,occ);
-  o=vec4(col*uFade,1.);
+  o=safe(vec4(col*uFade,1.));
 }`;
 
 /* 선: 꽃술, 민들레, 해파리 촉수, 궤도를 모두 화면 폭 기준의 리본으로 그립니다 */
@@ -154,7 +156,7 @@ ${{
   tent: `vec3 C(float t){float o=O0,a=iA.x,s=iA.w;float pul=sin(uT*1.5)*.5+.5;float R=mix(.34,.98,o)*(1.-.13*pul)*iB.x;float L=iA.z*mix(.35,1.,o);
     float k=t*t;vec2 e=vec2(cos(a),sin(a));float ph=uT*(1.1+.3*s)-t*4.6+s*20.;float am=(.04+.30*t)*iB.y;
     vec2 xz=e*R*(1.-.55*k*iB.z)+vec2(sin(ph),cos(ph*.83+s*9.))*am;return vec3(xz.x,-.06-L*t+.05*pul,xz.y);}
-  void sh(float t){float a=1.-t;vA=mix(.0,.85,smoothstep(0.,.06,t))*pow(a,.75)*(iB.w>.5?.55:.8)*smoothstep(0.,.2,O0);vCol=mix(uC2*.9,mix(uC1,uC0*2.4,t),smoothstep(0.,.5,t))*(1.+.6*exp(-20.*abs(fract(t-uT*.22+iA.w)-.5)));}
+  void sh(float t){float a=1.-t;vA=mix(.0,.85,smoothstep(0.,.06,t))*pw(a,.75)*(iB.w>.5?.55:.8)*smoothstep(0.,.2,O0);vCol=mix(uC2*.9,mix(uC1,uC0*2.4,t),smoothstep(0.,.5,t))*(1.+.6*exp(-20.*abs(fract(t-uT*.22+iA.w)-.5)));}
   float wd(float t){return (iB.w>.5?mix(13.,2.,t)*(.7+.3*sin(t*40.+iA.w*30.+uT*2.)):mix(2.3,.7,t));}`,
   ring: `vec3 C(float t){float o=smoothstep(iB.y,iB.y+.42,O0);float a=t*6.28318;float R=iA.x*mix(.25,1.,o);vec3 p=vec3(cos(a),sin(a),0.)*R;
     float c1=cos(iA.y),s1=sin(iA.y),c2=cos(iA.z+uT*.05),s2=sin(iA.z+uT*.05);p=vec3(p.x,p.y*c1,p.y*s1);return vec3(p.x*c2-p.y*s2,p.x*s2+p.y*c2,p.z);}
@@ -168,7 +170,7 @@ void main(){
   c.xy+=vec2(-d.y,d.x)*aTS.y*px/uRes*c.w; gl_Position=c; vS=aTS.y; vTT=t; vCol=hueR(vCol,uHue);
 }`;
 const LINE_FS = HEAD + `in float vS,vA,vTT; in vec3 vCol; out vec4 o; uniform float uFade,uSolid;
-void main(){float a=1.-vS*vS; a*=a*clamp(vA,0.,3.)*uFade; o=vec4(vCol*a,min(a,1.)*uSolid);}`;
+void main(){float a=1.-vS*vS; a*=a*clamp(vA,0.,3.)*uFade; o=safe(vec4(vCol*a,min(a,1.)*uSolid));}`;
 
 /* 유리 느낌: 크리스털과 눈 결정 */
 const GLASS_VS = HEAD + U3 + `
@@ -193,53 +195,53 @@ vec3 env(vec3 d){
   c+=hueR(uC2,uHue)*1.5*smoothstep(.62,.97,dot(d,normalize(vec3(-.65,-.60,.35))));
   c+=vec3(5.)*smoothstep(.975,.995,dot(d,normalize(vec3(.25,.48,.84)))); return c;}
 void main(){
-  vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.)N=-N; float f=max(dot(N,V),0.),fr=.06+.94*pow(1.-f,4.);
+  vec3 N=normalize(vN),V=normalize(uEye-vP); if(dot(N,V)<0.)N=-N; float f=max(dot(N,V),0.),fr=.06+.94*pw(1.-f,4.);
   vec3 I=-V; float n=uSnow>.5?1.31:1.50; vec3 a=refract(I,N,1./(n-.05)),b=refract(I,N,1./n),c=refract(I,N,1./(n+.06));
   vec3 jg=sin(vP.yzx*vec3(7.,9.,8.)+vSeed*20.+vZ*5.)*.16+vP*.22; vec3 rf=vec3(env(normalize(reflect(a,-N.zxy)+jg)).r,env(normalize(reflect(b,-N.zxy)+jg)).g,env(normalize(reflect(c,-N.zxy)+jg)).b);
   vec3 tint=uSnow>.5?mix(uC0,uC2,.30+.25*vZ):mix(mix(uC0,uC1,smoothstep(.0,.55,vH)),uC2,smoothstep(.5,1.,vH)); tint=hueR(tint,uHue);
   float film=.5+.5*sin(f*9.+vH*8.+vSeed*6.); vec3 col=rf*tint*1.7+env(reflect(I,N))*fr*1.15;
-  col+=tint*(.07+.30*pow(1.-f,1.6))*(uSnow>.5?.50:1.)+tint.gbr*film*.07;
+  col+=tint*(.07+.30*pw(1.-f,1.6))*(uSnow>.5?.50:1.)+tint.gbr*film*.07;
   float e=min(min(vB.x,vB.y),vB.z),w=fwidth(e); col+=mix(tint,vec3(1.),.6)*(1.-smoothstep(w*.2,w*1.15,e))*(uSnow>.5?.36:.20);
-  col*=mix(.35,1.,smoothstep(-.02,.35,vZ))*(.75+.5*max(dot(N,uKey),0.)); o=vec4(col*uFade,1.);
+  col*=mix(.35,1.,smoothstep(-.02,.35,vZ))*(.75+.5*max(dot(N,uKey),0.)); o=safe(vec4(col*uFade,1.));
 }`;
 
 /* 해파리 갓 */
 const BELL_VS = HEAD + U3 + `layout(location=0) in vec2 aUV; out vec3 vN,vP; out vec2 vUV; uniform float uIn;
 vec3 S(vec2 q){float o=uOpen[0],pul=sin(uT*1.5)*.5+.5,a=q.x*6.28318,v=q.y; float R=mix(.40,1.10,o)*(1.-.15*pul*v)*uIn,H=mix(.66,.74,o)*(1.+.12*pul)*mix(1.,.72,1.-uIn);
-  float r=R*pow(sin(min(v*1.02,1.)*1.72),.86), y=H*cos(v*1.72)*1.02; y+=.035*sin(a*16.)*smoothstep(.82,1.,v)*uIn; r*=1.+.018*sin(a*16.)*smoothstep(.7,1.,v)+.02*sin(a*3.+uT)*v;
+  float r=R*pw(sin(min(v*1.02,1.)*1.72),.86), y=H*cos(v*1.72)*1.02; y+=.035*sin(a*16.)*smoothstep(.82,1.,v)*uIn; r*=1.+.018*sin(a*16.)*smoothstep(.7,1.,v)+.02*sin(a*3.+uT)*v;
   return vec3(cos(a)*r,y,sin(a)*r);}
 void main(){vec3 p=S(aUV),x=S(aUV+vec2(.004,0))-p,y=S(aUV+vec2(0,.004))-p,n=cross(y,x); if(dot(n,n)<1e-14)n=vec3(0,1,0); vec4 w=uM*vec4(p,1.); vN=mat3(uM)*normalize(n); vP=w.xyz; vUV=aUV; gl_Position=uVP*w;}`;
 const BELL_FS = HEAD + U3 + `in vec3 vN,vP; in vec2 vUV; out vec4 o; uniform float uIn; uniform vec3 uKey;
-void main(){vec3 N=normalize(vN),V=normalize(uEye-vP);float f=abs(dot(N,V)),fr=pow(1.-f,2.4),v=vUV.y,a=vUV.x*6.28318;
-  float can=pow(.5+.5*cos(a*16.),18.)*smoothstep(.10,.35,v),fine=pow(.5+.5*cos(a*64.),6.)*smoothstep(.55,1.,v),rim=exp(-pow((v-.985)*26.,2.)),spot=pow(max(dot(reflect(-uKey,N),V),0.),40.);
-  float gon=0.; if(uIn<.99){float q=fract(vUV.x*4.)-.5; gon=exp(-pow((length(vec2(q*1.5,(v-.42)*1.6))-.26)*15.,2.));}
+void main(){vec3 N=normalize(vN),V=normalize(uEye-vP);float f=abs(dot(N,V)),fr=pw(1.-f,2.4),v=vUV.y,a=vUV.x*6.28318;
+  float can=pw(.5+.5*cos(a*16.),18.)*smoothstep(.10,.35,v),fine=pw(.5+.5*cos(a*64.),6.)*smoothstep(.55,1.,v),rim=exp(-sq((v-.985)*26.)),spot=pw(max(dot(reflect(-uKey,N),V),0.),40.);
+  float gon=0.; if(uIn<.99){float q=fract(vUV.x*4.)-.5; gon=exp(-sq((length(vec2(q*1.5,(v-.42)*1.6))-.26)*15.));}
   vec3 c=mix(uC0,uC1,.35+.5*fr)*(.10+.95*fr)+uC2*(can*.20+fine*.10+rim*.46+spot*.9+gon*.55)+uC1*.10*(1.-v); c=hueR(c,uHue);
-  float al=clamp(.10+.62*fr+rim*.24,0.,1.)*smoothstep(0.,.18,uOpen[0]); o=vec4(c*al*1.25*uFade,al*.42*uFade);}`;
+  float al=clamp(.10+.62*fr+rim*.24,0.,1.)*smoothstep(0.,.18,uOpen[0]); o=safe(vec4(c*al*1.25*uFade,al*.42*uFade));}`;
 
 /* 빛나는 구: 궤도의 중심, 크리스털과 눈 결정의 핵 */
 const CORE_VS = HEAD + U3 + `layout(location=0) in vec2 aQ; uniform vec4 uCore; out vec2 vQ; void main(){vec4 w=uM*vec4(0,0,uCore.y,1.);vec4 c=uVP*w;c.xy+=aQ*uCore.x*vec2(uVP[0][0],uVP[1][1]);gl_Position=c;vQ=aQ;}`;
 const CORE_FS = HEAD + U3 + `in vec2 vQ; out vec4 o; uniform vec4 uCore; uniform vec3 uA,uB;
 void main(){float r=length(vQ)*3.2; float body=smoothstep(1.02,.94,r); vec3 n=vec3(vQ*3.2,sqrt(max(1.-r*r,0.)));
-  float pl=fbm(n.xy*2.6/(n.z+.55)+uT*.12+fbm(n.xy*4.-uT*.2)); vec3 s=mix(uA,uB,smoothstep(.25,.75,pl))*(1.1+2.6*pow(pl,2.))*(.55+.6*n.z);
-  float g=pow(max(1.-r/3.2,0.),3.)*.85+exp(-abs(r-1.)*9.)*.35; vec3 c=s*body*uCore.z+hueR(uB,0.)*g*uCore.w; c=hueR(c,uHue); o=vec4(c*uFade,body*step(.01,uCore.z)*uFade);}`;
+  float pl=fbm(n.xy*2.6/(n.z+.55)+uT*.12+fbm(n.xy*4.-uT*.2)); vec3 s=mix(uA,uB,smoothstep(.25,.75,pl))*(1.1+2.6*sq(pl))*(.55+.6*n.z);
+  float g=pw(max(1.-r/3.2,0.),3.)*.85+exp(-abs(r-1.)*9.)*.35; vec3 c=s*body*uCore.z+hueR(uB,0.)*g*uCore.w; c=hueR(c,uHue); o=safe(vec4(c*uFade,body*step(.01,uCore.z)*uFade));}`;
 
 /* 떠다니는 입자 */
 const SPR_VS = HEAD + U3 + `layout(location=0) in vec2 aQ; layout(location=1) in vec4 iA; layout(location=2) in vec4 iB; layout(location=3) in vec4 iC; out vec2 vQ; out vec4 vC; flat out float vK; flat out float vBl;
 void main(){vec4 c=uVP*vec4(iA.xyz,1.);float r=iB.x;vec2 q=aQ*vec2(iB.y,1.);q=mat2(cos(r),sin(r),-sin(r),cos(r))*q;c.xy+=q*iA.w*vec2(uVP[0][0],uVP[1][1]);gl_Position=c;vQ=aQ;vC=vec4(hueR(iC.rgb,uHue),iC.a);vK=iB.z;vBl=iB.w;}`;
 const SPR_FS = HEAD + `in vec2 vQ; in vec4 vC; flat in float vK,vBl; out vec4 o; uniform float uFade;
 void main(){vec2 q=vQ*1.25;float r=length(q),a=0.,g=1.,b=.03+vBl*.55;
-  if(vK<.5){float w=.46*pow(max(sin(3.14159*pow(clamp((q.y+1.)*.5,0.,1.),.72)),0.),.8);a=smoothstep(b,-b,abs(q.x)-w)*smoothstep(1.+b,1.-b,abs(q.y));g=.55+.65*clamp(.5+q.y*.5+q.x*.35,0.,1.);}
+  if(vK<.5){float w=.46*pw(max(sin(3.14159*pw(clamp((q.y+1.)*.5,0.,1.),.72)),0.),.8);a=smoothstep(b,-b,abs(q.x)-w)*smoothstep(1.+b,1.-b,abs(q.y));g=.55+.65*clamp(.5+q.y*.5+q.x*.35,0.,1.);}
   else if(vK<1.5){a=exp(-r*r*mix(9.,3.4,vBl))+.6*exp(-r*r*60.);}
   else if(vK<2.5){a=smoothstep(b,0.,abs(r-.82))*.75+exp(-dot(q-vec2(-.3,.3),q-vec2(-.3,.3))*30.)*.7+.05*step(r,.82);}
   else if(vK<3.5){float an=atan(q.y,q.x),k=cos(an*3.);a=smoothstep(.10+b,.0,abs(sin(an*3.))*r)*smoothstep(1.,.3,r)+.5*exp(-r*r*30.)+.0*k;}
-  else {float an=atan(q.y-.1,q.x);float fan=pow(.5+.5*cos(an*14.),7.)*smoothstep(1.,.15,r)*step(-.05,q.y);a=fan*.9+smoothstep(.05,.0,abs(q.x))*step(-.95,q.y)*step(q.y,.05)*.8+exp(-dot(q-vec2(0,-.95),q-vec2(0,-.95))*90.);}
-  a*=vC.a*uFade; if(a<.002)discard; float sol=vK<.5?1.:0.; o=vec4(vC.rgb*g*a,a*sol);}`;
+  else {float an=atan(q.y-.1,q.x);float fan=pw(.5+.5*cos(an*14.),7.)*smoothstep(1.,.15,r)*step(-.05,q.y);a=fan*.9+smoothstep(.05,.0,abs(q.x))*step(-.95,q.y)*step(q.y,.05)*.8+exp(-dot(q-vec2(0,-.95),q-vec2(0,-.95))*90.);}
+  a*=vC.a*uFade; if(a<.002)discard; float sol=vK<.5?1.:0.; o=safe(vec4(vC.rgb*g*a,a*sol));}`;
 
 const FULL_VS = `#version 300 es
 out vec2 vU; void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vU=p;gl_Position=vec4(p*2.-1.,0,1);}`;
 const BG_FS = HEAD + `in vec2 vU; out vec4 o; uniform vec3 uGlow; uniform vec2 uAsp,uCtr; uniform float uB,uT,uHue;
 void main(){vec2 p=(vU-.5-uCtr)*uAsp;float r=length(p);vec3 g=hueR(uGlow,uHue);float hz=fbm(p*1.7+vec2(uT*.02,-uT*.03));
-  vec3 c=vec3(.0035,.0036,.0046)+g*(.040*exp(-r*r*3.4)+.009*exp(-r*1.6))*uB*(.55+.9*hz); o=vec4(c,1.);}`;
+  vec3 c=vec3(.0035,.0036,.0046)+g*(.040*exp(-r*r*3.4)+.009*exp(-r*1.6))*uB*(.55+.9*hz); o=safe(vec4(c,1.));}`;
 const DOWN_FS = `#version 300 es
 precision highp float; in vec2 vU; out vec4 o; uniform sampler2D uS; uniform vec2 uPx; uniform float uK;
 vec3 s(float x,float y){return texture(uS,vU+vec2(x,y)*uPx).rgb;}
@@ -251,7 +253,7 @@ void main(){vec3 r=vec3(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){float w
 const OUT_FS = HEAD + `in vec2 vU; out vec4 o; uniform sampler2D uS,uBl; uniform float uT,uBloom,uEv; uniform vec2 uRes;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){vec2 q=vU-.5;float d=dot(q,q);vec2 s=q*d*.0026;vec3 c=vec3(texture(uS,vU+s).r,texture(uS,vU).g,texture(uS,vU-s).b)+texture(uBl,vU).rgb*uBloom;
-  c*=uEv*(1.-smoothstep(.12,.62,d)*.72);c=aces(c*.92);c=pow(c,vec3(1./2.2));c+=(h21(vU*uRes+fract(uT)*61.)-.5)*.010;o=vec4(c,1.);}`;
+  c*=uEv*(1.-smoothstep(.12,.62,d)*.72);c=aces(c*.92);c=pow(max(c,0.),vec3(1./2.2));c+=(h21(vU*uRes+fract(uT)*61.)-.5)*.010;o=vec4(c,1.);}`;
 
 /* ═══════════════════ 엔진 ═══════════════════ */
 function create(canvas, opt = {}) {
