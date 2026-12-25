@@ -1859,7 +1859,7 @@ function enableMouse() {
   document.addEventListener('pointerdown', e => {
     if (!playing() || skip(e) || !e.isPrimary || e.button > 0) return;
     S.mouseHeld = true;
-    S.mouseHeldAt = performance.now();
+    S.mouseHeldAt = e.timeStamp;
     setTarget(0);
     showHoldIndicator(true);
   });
@@ -1871,7 +1871,7 @@ function enableMouse() {
   };
   document.addEventListener('pointerup', e => {
     if (!S.mouseHeld) return;
-    const now = performance.now(), tap = now - S.mouseHeldAt < 350;   /* 짧게 누르면 피고, 길게 누르면 진 채로 있습니다 */
+    const now = e.timeStamp, tap = now - S.mouseHeldAt < 350;         /* 짧게 누르면 피고, 길게 누르면 진 채로 있습니다 */
     release(tap);
     if (tap) {
       if (now - lastTap < 340 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) { spawnParticles(62, true); lastTap = 0; }
